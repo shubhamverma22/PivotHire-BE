@@ -1,17 +1,28 @@
+# app/db/mongo.py
 from motor.motor_asyncio import AsyncIOMotorClient
-from fastapi import FastAPI, Request
-from app.config import settings
+from typing import Optional
+import logging
 
-client: AsyncIOMotorClient | None = None
+from app.core.config import settings
 
-async def connect_to_mongo(app: FastAPI):
-    global client
-    client = AsyncIOMotorClient(settings.MONGO_URI, uuidRepresentation="standard")
-    app.state.db = client[settings.MONGO_DB]
+logger = logging.getLogger(__name__)
 
-async def close_mongo_connection(app: FastAPI):
-    if client:
-        client.close()
+_client: Optional[AsyncIOMotorClient] = None
 
-async def get_db(request: Request):
-    return request.app.state.db
+def get_client() -> AsyncIOMotorClient:
+    """
+    Singleton-style Mongo client.
+    Logs when a new client is created and when an existing client is reused.
+    """
+    global _client
+    if _client is None:
+        logger.info("Creating new MongoDB client...")
+        _client = AsyncIOMotorClient(settings.MONGO_URI)
+        logger.info("MongoDB client initialized")
+    else:
+        logger.debug("Reusing existing MongoDB client")
+    return _client
+
+def get_database():
+    client = get_client()
+    return client[settings.MONGO_DB_NAME]
